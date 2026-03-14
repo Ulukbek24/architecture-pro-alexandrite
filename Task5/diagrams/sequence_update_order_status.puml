@@ -1,0 +1,60 @@
+@startuml Sequence_Update_Order_Status
+title Sequence Diagram: Update Order Status (with Cache Invalidation)
+
+actor Operator
+participant "MES SPA" as SPA
+participant "MES API" as API
+database "MES DB\n(PostgreSQL)" as DB
+database "Redis\n(Cache)" as Redis
+queue "RabbitMQ" as MQ
+
+Operator -> SPA: Take order ORD-123 to work
+SPA -> API: PUT /orders/ORD-123\n{status: "MANUFACTURING_STARTED"}
+
+== 1. Update Database ==
+
+API -> DB: BEGIN TRANSACTION
+API -> DB: UPDATE orders\nSET status='MANUFACTURING_STARTED',\noperator_id='OPR-001'\nWHERE id='ORD-123'
+DB --> API: OK (1 row affected)
+API -> DB: COMMIT
+DB --> API: OK
+
+== 2. Invalidate Cache ==
+
+API -> Redis: DEL order:ORD-123
+Redis --> API: OK
+
+API -> Redis: DEL orders:list:status:APPROVED:page:*
+note right of Redis: Invalidate old status lists
+
+Redis --> API: OK
+
+API -> Redis: DEL orders:list:status:MANUFACTURING_STARTED:page:*
+note right of Redis: Invalidate new status lists
+
+Redis --> API: OK
+
+API -> Redis: DEL orders:count:status:APPROVED
+Redis --> API: OK
+
+API -> Redis: DEL orders:count:status:MANUFACTURING_STARTED
+Redis --> API: OK
+
+== 3. Publish Event ==
+
+API -> MQ: PUBLISH order.status.changed\n{orderId: "ORD-123",\noldStatus: "APPROVED",\nnewStatus: "MANUFACTURING_STARTED",\noperatorId: "OPR-001"}
+MQ --> API: ACK
+
+== 4. Return Response ==
+
+API --> SPA: 200 OK\n{id: "ORD-123", status: "MANUFACTURING_STARTED"}
+SPA --> Operator: Order taken successfully
+
+note right of API
+  Total response time: ~50-100ms
+  - DB update: ~20-30ms
+  - Cache invalidation: ~10-20ms
+  - MQ publish: ~5-10ms
+end note
+
+@enduml

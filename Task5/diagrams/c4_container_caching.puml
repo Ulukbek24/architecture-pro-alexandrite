@@ -1,0 +1,43 @@
+@startuml C4_Container_Caching
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+
+LAYOUT_WITH_LEGEND()
+
+title C4 Container Diagram - MES with Redis Caching (New components in RED)
+
+Person(operator, "Operator", "Production operator")
+
+System_Boundary(mes_system, "MES System") {
+    Container(mes_spa, "MES SPA", "React", "MES frontend dashboard")
+    Container(mes_api, "MES API", "C#", "Manufacturing system backend\nwith Cache-Aside logic")
+    ContainerDb(mes_db, "MES DB", "PostgreSQL", "Production data\nOrders, operators, products")
+    ContainerDb(redis, "Redis", "In-memory Cache", "Cached orders lists\nTTL: 60 seconds") #Red
+}
+
+System_Boundary(messaging, "Messaging") {
+    ContainerQueue(rabbitmq, "RabbitMQ", "Message Broker", "Order events")
+}
+
+Rel(operator, mes_spa, "Views orders dashboard", "HTTPS")
+Rel(mes_spa, mes_api, "GET /orders\nPUT /orders/{id}", "REST/JSON")
+
+Rel_R(mes_api, redis, "1. Check cache\n(GET key)", "Redis Protocol") #Red
+Rel(mes_api, mes_db, "3. Query on cache miss\n(SELECT)", "JDBC")
+Rel_L(mes_api, redis, "4. Store in cache\n(SET key EX 60)", "Redis Protocol") #Red
+
+Rel(mes_api, mes_db, "Update order status\n(UPDATE)", "JDBC")
+Rel(mes_api, redis, "Invalidate cache\n(DEL keys)", "Redis Protocol") #Red
+Rel(mes_api, rabbitmq, "Publish status change", "AMQP")
+
+note right of redis
+  Cache Keys:
+  - orders:list:status:{status}:page:{n}
+  - orders:count:status:{status}
+  - order:{id}
+
+  Invalidation Strategy:
+  - TTL: 60 seconds
+  - Event-based on status change
+end note
+
+@enduml

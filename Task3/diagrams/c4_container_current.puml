@@ -1,0 +1,48 @@
+@startuml C4_Container_Current
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+
+LAYOUT_WITH_LEGEND()
+
+title C4 Container Diagram - Alexandrite (Current State)
+
+Person(customer, "Customer", "B2C customer or B2B partner")
+Person(seller, "Seller", "Sales manager")
+Person(operator, "Operator", "Production operator")
+
+System_Boundary(alexandrite, "Alexandrite System") {
+    Container(shop_spa, "Shop SPA", "Vue.js", "Online store frontend")
+    Container(shop_api, "Shop API", "Java Spring Boot", "Online store backend")
+    ContainerDb(shop_db, "Shop DB", "PostgreSQL", "Orders, customers data")
+
+    Container(crm_spa, "CRM SPA", "Vue.js", "CRM frontend")
+    Container(crm_api, "CRM API", "Java Spring Boot", "CRM backend")
+    ContainerDb(crm_db, "CRM DB", "PostgreSQL", "CRM data")
+
+    Container(mes_spa, "MES SPA", "React", "MES frontend")
+    Container(mes_api, "MES API", "C#", "Manufacturing system backend")
+    ContainerDb(mes_db, "MES DB", "PostgreSQL", "Production data")
+
+    ContainerQueue(rabbitmq, "RabbitMQ", "Message Broker", "Async communication")
+    Container(s3, "S3 Storage", "Object Storage", "3D model files")
+}
+
+Rel(customer, shop_spa, "Uses", "HTTPS")
+Rel(seller, crm_spa, "Uses", "HTTPS")
+Rel(operator, mes_spa, "Uses", "HTTPS")
+
+Rel(shop_spa, shop_api, "API calls", "REST/JSON")
+Rel(crm_spa, crm_api, "API calls", "REST/JSON")
+Rel(mes_spa, mes_api, "API calls", "REST/JSON")
+
+Rel(shop_api, shop_db, "Reads/Writes", "JDBC")
+Rel(crm_api, crm_db, "Reads/Writes", "JDBC")
+Rel(mes_api, mes_db, "Reads/Writes", "JDBC")
+
+Rel(shop_api, s3, "Uploads 3D models", "S3 API")
+Rel(mes_api, s3, "Downloads 3D models", "S3 API")
+
+Rel(shop_api, rabbitmq, "Publishes orders", "AMQP")
+Rel(mes_api, rabbitmq, "Consumes/Publishes", "AMQP")
+Rel(crm_api, rabbitmq, "Consumes/Publishes", "AMQP")
+
+@enduml

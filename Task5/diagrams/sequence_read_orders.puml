@@ -1,0 +1,42 @@
+@startuml Sequence_Read_Orders
+title Sequence Diagram: Read Orders List (Cache-Aside Pattern)
+
+actor Operator
+participant "MES SPA" as SPA
+participant "MES API" as API
+database "Redis\n(Cache)" as Redis
+database "MES DB\n(PostgreSQL)" as DB
+
+== Cache HIT Scenario ==
+
+Operator -> SPA: Open orders dashboard
+SPA -> API: GET /orders?status=NEW&page=1
+
+API -> Redis: GET orders:list:status:NEW:page:1
+Redis --> API: [cached data]
+
+API --> SPA: 200 OK {orders: [...]}
+SPA --> Operator: Display orders list
+
+note right of API: Response time: ~5-10ms
+
+== Cache MISS Scenario ==
+
+Operator -> SPA: Open orders dashboard
+SPA -> API: GET /orders?status=NEW&page=1
+
+API -> Redis: GET orders:list:status:NEW:page:1
+Redis --> API: null (cache miss)
+
+API -> DB: SELECT * FROM orders\nWHERE status='NEW'\nORDER BY created_at DESC\nLIMIT 20 OFFSET 0
+DB --> API: [orders data]
+
+API -> Redis: SET orders:list:status:NEW:page:1\nEX 60 (TTL 60 seconds)
+Redis --> API: OK
+
+API --> SPA: 200 OK {orders: [...]}
+SPA --> Operator: Display orders list
+
+note right of API: Response time: ~100-500ms\n(DB query required)
+
+@enduml

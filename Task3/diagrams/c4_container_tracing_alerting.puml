@@ -1,0 +1,53 @@
+@startuml C4_Container_Tracing_Alerting
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+
+LAYOUT_WITH_LEGEND()
+
+title C4 Container Diagram - Alexandrite with Tracing + Alerting\n(Tracing in RED, Alerting in GREEN)
+
+Person(customer, "Customer", "B2C customer or B2B partner")
+Person(operator, "Operator", "Production operator")
+Person(support, "Support Engineer", "Investigates issues")
+
+System_Boundary(alexandrite, "Alexandrite System") {
+    Container(shop_api, "Shop API", "Java Spring Boot + OTel SDK", "Online store backend")
+    Container(crm_api, "CRM API", "Java Spring Boot + OTel SDK", "CRM backend")
+    Container(mes_api, "MES API", "C# + OTel SDK", "Manufacturing system")
+    ContainerQueue(rabbitmq, "RabbitMQ", "Message Broker", "With trace headers")
+}
+
+System_Boundary(observability, "Observability Stack") {
+    Container(otel_collector, "OTel Collector", "OpenTelemetry", "Processes traces") #Red
+    Container(jaeger, "Jaeger", "Tracing Backend", "Stores traces") #Red
+    ContainerDb(jaeger_es, "Elasticsearch", "Search Engine", "Trace storage") #Red
+    Container(jaeger_ui, "Jaeger UI", "Web UI", "Visualization") #Red
+
+    Container(prometheus, "Prometheus", "Metrics", "Collects metrics from Jaeger") #Green
+    Container(alertmanager, "AlertManager", "Alerting", "Processes alerts") #Green
+    Container(grafana, "Grafana", "Dashboards", "Order flow monitoring") #Green
+}
+
+System_Ext(slack, "Slack", "Team notifications") #Green
+System_Ext(pagerduty, "PagerDuty", "On-call alerts") #Green
+
+Rel(customer, shop_api, "Orders", "HTTPS")
+Rel(operator, mes_api, "Production", "HTTPS")
+Rel(support, jaeger_ui, "Investigates", "HTTPS")
+Rel(support, grafana, "Monitors", "HTTPS") #Green
+
+Rel(shop_api, otel_collector, "Traces", "OTLP") #Red
+Rel(crm_api, otel_collector, "Traces", "OTLP") #Red
+Rel(mes_api, otel_collector, "Traces", "OTLP") #Red
+
+Rel(otel_collector, jaeger, "Exports", "OTLP") #Red
+Rel(jaeger, jaeger_es, "Stores", "HTTP") #Red
+
+Rel(jaeger, prometheus, "Metrics", "HTTP") #Green
+Rel(prometheus, alertmanager, "Alerts", "HTTP") #Green
+Rel(grafana, jaeger, "Trace queries", "HTTP") #Green
+Rel(grafana, prometheus, "Metrics", "PromQL") #Green
+
+Rel(alertmanager, slack, "Notifications", "Webhook") #Green
+Rel(alertmanager, pagerduty, "Critical alerts", "API") #Green
+
+@enduml
